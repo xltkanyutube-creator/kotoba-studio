@@ -1,0 +1,10 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+export function useCloudStore<T>(userId:string,store:T,setStore:(value:T)=>void){
+ const [hydrated,setHydrated]=useState(false);const [sync,setSync]=useState('正在加载云端记录…');const [loadError,setLoadError]=useState('');
+ const version=useRef(0);const lastSaved=useRef('');const blocked=useRef(false);const queue=useRef(Promise.resolve());const dirty=useRef(false);const latest=useRef('');latest.current=JSON.stringify(store);
+ useEffect(()=>{let active=true;fetch('/api/state',{cache:'no-store'}).then(async r=>{const data=await r.json() as {error?:string;store:T|null;version:number};if(!r.ok)throw new Error(data.error||'加载失败');if(!active)return;version.current=data.version;if(data.store){lastSaved.current=JSON.stringify(data.store);setStore(data.store)}else{lastSaved.current=JSON.stringify(store)}setSync('已与云端同步');setHydrated(true)}).catch(e=>{if(active)setLoadError(e.message||'云端加载失败，请刷新重试。')});return()=>{active=false}},[userId]);
+ useEffect(()=>{if(!hydrated)return;const snapshot=JSON.stringify(store);dirty.current=snapshot!==lastSaved.current;if(!dirty.current||blocked.current)return;setSync('正在保存…');const timer=setTimeout(()=>{queue.current=queue.current.then(async()=>{if(blocked.current)return;try{const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({store:JSON.parse(snapshot),version:version.current})});const data=await r.json() as {error?:string;store:T|null;version:number};if(!r.ok)throw new Error(data.error||'云端保存失败');version.current=data.version;lastSaved.current=snapshot;dirty.current=latest.current!==snapshot;setSync(dirty.current?'正在保存…':'已与云端同步')}catch(e){blocked.current=true;setSync((e instanceof Error?e.message:'云端保存失败')+' 尚未保存的修改仍在本页，请导出JSON备份后刷新。')}})},600);return()=>clearTimeout(timer)},[hydrated,store]);
+ useEffect(()=>{const prevent=(e:BeforeUnloadEvent)=>{if(dirty.current){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',prevent);return()=>window.removeEventListener('beforeunload',prevent)},[]);
+ return {hydrated,sync,loadError};
+}

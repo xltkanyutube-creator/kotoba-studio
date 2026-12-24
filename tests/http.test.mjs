@@ -1,0 +1,9 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {AppError,checkOrigin,readLimited,errorResponse,siteOrigin} from '../lib/http.mjs';
+process.env.SITE_URL='https://kotoba.example';
+test('mutating requests reject missing or unrelated origins',()=>{assert.throws(()=>checkOrigin(new Request('https://kotoba.example/api/state')),{status:403});assert.throws(()=>checkOrigin(new Request('https://kotoba.example/api/state',{headers:{Origin:'https://evil.example'}})),{status:403});assert.doesNotThrow(()=>checkOrigin(new Request('https://kotoba.example/api/state',{headers:{Origin:'https://kotoba.example'}})))});
+test('logout keeps rejecting null origins while accepting same-origin JSON POST',()=>{assert.throws(()=>checkOrigin(new Request('https://kotoba.example/auth/signout',{method:'POST',headers:{Origin:'null'}})),{status:403});assert.doesNotThrow(()=>checkOrigin(new Request('https://kotoba.example/auth/signout',{method:'POST',headers:{Origin:'https://kotoba.example',Accept:'application/json'}})))});
+test('stream body limit applies even without content-length and uses bytes',async()=>{assert.equal(await readLimited(new Request('https://kotoba.example',{method:'POST',body:'あ'}),3),'あ');await assert.rejects(readLimited(new Request('https://kotoba.example',{method:'POST',body:'ああ'}),3),{status:413})});
+test('error response hides unknown provider internals',async()=>{const r=errorResponse(new Error('secret-key-and-provider-details'));assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/secret-key/);assert.equal(errorResponse(new AppError('先登录',401)).status,401)});
+test('canonical origin rejects protocol-relative or credential-bearing config',()=>{const original=process.env.SITE_URL;process.env.SITE_URL='https://user:password@kotoba.example';assert.throws(()=>siteOrigin());process.env.SITE_URL=original});

@@ -1,0 +1,9 @@
+'use client';
+import {useState} from 'react';
+import SaveKnowledge, {type KnowledgeSource} from './SaveKnowledge';
+export type Discussion={question:string;answer:string};
+export default function AskAI({context,history,onSave,onKnowledge}:{context:{chinese:string;answer:string;focus:string;hint:string;review?:unknown};history:Discussion[];onSave:(turn:Discussion)=>void;onKnowledge:(text:string,source:KnowledgeSource)=>void}){
+ const [draft,setDraft]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ async function send(){const question=draft.trim();if(!question||busy)return;setBusy(true);setError('');try{const response=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context,history:history.slice(-6),question})});const data=await response.json() as {error?:string;answer:string;text:string};if(!response.ok)throw new Error(data.error||'提问失败，请重试');onSave({question,answer:data.answer});setDraft('')}catch(e){setError(e instanceof Error?e.message:'提问失败，请重试')}finally{setBusy(false)}}
+ return <section className="ask-ai"><h3>问 AI</h3><p className="hint">针对本题追问语法、用词或批改。对话随练习记录保存；每次提问会使用 API 额度。</p><div className="ask-history" aria-live="polite">{history.map((turn,i)=><div className="ask-turn" key={i}><b>你问</b><p>{turn.question}</p><b>AI 解答</b><p>{turn.answer}</p><SaveKnowledge turn={turn} chinese={context.chinese} onSave={onKnowledge}/></div>)}</div><label htmlFor="ai-question">想了解哪里？</label><textarea id="ai-question" className="answer-textarea" maxLength={1500} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="例如：お送りします 为什么不用 送ります？" disabled={busy}/>{error&&<p role="alert" className="ask-error">{error}</p>}<button type="button" className="primary" onClick={send} disabled={busy||!draft.trim()}>{busy?'正在解答…':'发送问题'}</button></section>
+}

@@ -1,0 +1,6 @@
+import {requireUser,checkOrigin,readLimited,AppError,errorResponse} from '../../../lib/access';
+import {adminClient} from '../../../lib/supabase/admin';
+import {studySchema} from '../../../lib/study-schema';
+export const dynamic='force-dynamic';
+export async function GET(){try{const user=await requireUser();const {data,error}=await adminClient().from('kotoba_study').select('payload,version').eq('user_id',user.id).maybeSingle();if(error)throw error;return Response.json({store:data?.payload??null,version:data?.version??0},{headers:{'Cache-Control':'private, no-store'}})}catch(e){return errorResponse(e)}}
+export async function PUT(req:Request){try{checkOrigin(req);const user=await requireUser();const text=await readLimited(req,2000000);let body;try{body=JSON.parse(text)}catch{throw new AppError('记录格式无效。')}const parsed=studySchema.safeParse(body.store);if(!parsed.success||!Number.isSafeInteger(body.version)||body.version<0)throw new AppError('学习记录格式无效。');const {data,error}=await adminClient().rpc('kotoba_save_study',{p_user_id:user.id,p_payload:parsed.data,p_expected_version:body.version});if(error)throw error;if(!data?.version)throw new AppError('记录已在其他窗口更新。请先导出备份，再刷新加载最新记录。',409);return Response.json({version:data.version},{headers:{'Cache-Control':'private, no-store'}})}catch(e){return errorResponse(e)}}
