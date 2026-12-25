@@ -7,6 +7,6 @@ work
 outputs
 *.tsbuildinfo
 tests
-supabase
+/supabase/
 DEPLOYMENT.md
 AGENTS.md
